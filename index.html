@@ -79,12 +79,13 @@ button{font:inherit;touch-action:manipulation;cursor:pointer;border-radius:10px;
 <div class="tabs" id="tabs"></div>
 <div id="list"></div><div class="total" id="total"></div>
 <button class="add" id="addBtn">+ Aggiungi persona</button>
+<div id="planBox" class="ask" style="display:none"><div class="q" id="planQ"></div><input id="planDate" type="date" style="width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx)"><div class="note" id="planErr" style="color:var(--bad);padding:6px 0 0"></div><div class="btns"><button class="primary" id="planOk">Programma</button><button id="planNo">Annulla</button></div></div>
 <div id="sheet">
   <label for="fName">Nome</label><input id="fName" type="text" autocomplete="off">
   <label for="fMin">Vederla almeno ogni (settimane)</label><input id="fMin" type="number" min="1" max="52" inputmode="numeric">
   <label for="fWeek">Ultima settimana in cui l’ho vista</label><input id="fWeek" type="number" min="1" max="53" inputmode="numeric">
   <label for="fGroup">Gruppo</label><input id="fGroup" type="text" list="groups" autocomplete="off" placeholder="es. Ogni 2 settimane"><datalist id="groups"></datalist>
-  <label for="fPlan">Incontro programmato: settimana (facoltativo)</label><input id="fPlan" type="number" min="1" max="53" inputmode="numeric">
+  <label for="fPlan">Incontro programmato: data (facoltativo)</label><input id="fPlan" type="date">
   <div class="btns"><button class="primary" id="saveBtn">Salva</button><button id="cancelBtn">Annulla</button><button class="danger" id="delBtn">Elimina</button></div>
 </div>
 <div class="note" id="status"></div>
@@ -101,9 +102,11 @@ function nowAbs(){var d=new Date(),t=Date.UTC(d.getFullYear(),d.getMonth(),d.get
 function isoOf(abs){var thu=new Date(EPOCH+abs*7*DAY+3*DAY),y=thu.getUTCFullYear(),w=Math.floor((thu.getTime()-Date.UTC(y,0,1))/DAY/7)+1;return{w:w,y:y}}
 function absOf(w,y){var j4=Date.UTC(y,0,4),dow=(new Date(j4).getUTCDay()+6)%7;return Math.round((j4-dow*DAY+(w-1)*7*DAY-EPOCH)/(7*DAY))}
 function absFromWeekInput(w){var c=isoOf(nowAbs());return absOf(w,w>c.w?c.y-1:c.y)}
-function absFromPlanInput(w){var c=isoOf(nowAbs());return absOf(w,w<c.w?c.y+1:c.y)}
+function absOfDate(str){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str||"");if(!m)return 0;var t=Date.UTC(+m[1],+m[2]-1,+m[3]),dow=(new Date(t).getUTCDay()+6)%7;return Math.floor((t-dow*DAY-EPOCH)/(7*DAY))}
+function itDate(str){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str||"");return m?m[3]+"/"+m[2]+"/"+m[1]:""}
+function todayStr(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function gname(p){return p.group||"Senza gruppo"}
-function cp(p,o){var r={id:p.id,name:p.name,min:p.min,last:p.last,group:p.group||"",planned:p.planned||0,ack:p.ack||0};for(var k in o)r[k]=o[k];return r}
+function cp(p,o){var r={id:p.id,name:p.name,min:p.min,last:p.last,group:p.group||"",planned:p.planned||0,pday:p.pday||"",ack:p.ack||0};for(var k in o)r[k]=o[k];return r}
 function status(p,n){if(p.planned&&p.planned>=n)return"plan";return(n-p.last)>p.min?"late":"ok"}
 
 function renderAlerts(n){
@@ -113,8 +116,8 @@ function renderAlerts(n){
     var q=document.createElement("div");q.className="q";
     q.textContent="Da vedere: "+p.name+" — sono passate "+(n-p.last)+" settimane (minimo "+p.min+")";
     var b=document.createElement("div");b.className="btns";
-    var pl=document.createElement("button");pl.className="primary";pl.textContent="Programma per la prossima settimana";
-    pl.onclick=function(){save(cp(p,{planned:n+1}))};
+    var pl=document.createElement("button");pl.className="primary";pl.textContent="Programma una data";
+    pl.onclick=function(){openPlan(p)};
     var ok=document.createElement("button");ok.textContent="Ok";
     ok.onclick=function(){save(cp(p,{ack:p.last}))};
     b.appendChild(pl);b.appendChild(ok);d.appendChild(q);d.appendChild(b);box.appendChild(d);
@@ -124,12 +127,12 @@ function renderConfirm(n){
   var box=$("confirm");box.textContent="";
   people.filter(function(p){return p.planned&&p.planned<n}).forEach(function(p){
     var d=document.createElement("div");d.className="ask";
-    var q=document.createElement("div");q.className="q";q.textContent="Settimana "+isoOf(p.planned).w+": ti sei visto con "+p.name+"?";
+    var q=document.createElement("div");q.className="q";q.textContent=(p.pday?"Il "+itDate(p.pday):"Settimana "+isoOf(p.planned).w)+": ti sei visto con "+p.name+"?";
     var b=document.createElement("div");b.className="btns";
     var y=document.createElement("button");y.className="primary";y.textContent="Sì, visto";
-    y.onclick=function(){save(cp(p,{last:Math.max(p.last,p.planned),planned:0}))};
+    y.onclick=function(){save(cp(p,{last:Math.max(p.last,p.planned),planned:0,pday:""}))};
     var no=document.createElement("button");no.textContent="No";
-    no.onclick=function(){save(cp(p,{planned:0}))};
+    no.onclick=function(){save(cp(p,{planned:0,pday:""}))};
     b.appendChild(y);b.appendChild(no);d.appendChild(q);d.appendChild(b);box.appendChild(d);
   });
 }
@@ -156,7 +159,7 @@ function render(){
   renderTabs(n,names);
   var all=curTab==="*";
   var rows=people.filter(function(p){return curTab==="*"||gname(p)===curTab}).map(function(p){
-    return{id:p.id,name:p.name,min:p.min,last:p.last,group:p.group||"",planned:p.planned||0,ack:p.ack||0,diff:n-p.last,st:status(p,n)}})
+    return{id:p.id,name:p.name,min:p.min,last:p.last,group:p.group||"",planned:p.planned||0,pday:p.pday||"",ack:p.ack||0,diff:n-p.last,st:status(p,n)}})
     .sort(function(a,b){return a.min-b.min||b.last-a.last||a.name.localeCompare(b.name)});
   var cnt={ok:0,late:0,plan:0};rows.forEach(function(r){cnt[r.st]++});$("total").textContent=rows.length?"Totale "+rows.length+" — "+cnt.ok+" In regola · "+cnt.late+" Da vedere · "+cnt.plan+" Programmato":"";
   var list=$("list");list.textContent="";
@@ -173,12 +176,12 @@ function render(){
     var f=document.createElement("span");f.className="flag "+(r.st==="late"?"red":(r.st==="plan"?"orange":"green"));f.innerHTML=FLAG;d.appendChild(f);
     d.appendChild(wk);
     if(!r.planned){
-      var pb=document.createElement("button");pb.className="planb";pb.textContent="🗓";pb.title="Programma per la prossima settimana";
-      pb.onclick=function(ev){ev.stopPropagation();save(cp(r,{planned:n+1}))};
+      var pb=document.createElement("button");pb.className="planb";pb.textContent="🗓";pb.title="Programma una data";
+      pb.onclick=function(ev){ev.stopPropagation();openPlan(r)};
       d.appendChild(pb);
     }
     var b=document.createElement("button");b.className="seen";b.textContent="✓";b.title="Visto questa settimana";
-    b.onclick=function(ev){ev.stopPropagation();save(cp(r,{last:nowAbs(),planned:0}))};
+    b.onclick=function(ev){ev.stopPropagation();save(cp(r,{last:nowAbs(),planned:0,pday:""}))};
     d.appendChild(b);
     d.onclick=function(){openSheet(r)};
     list.appendChild(d);
@@ -190,11 +193,25 @@ function openSheet(p){
   $("fName").value=p?p.name:"";$("fMin").value=p?p.min:2;
   $("fWeek").value=isoOf(p?p.last:nowAbs()).w;
   $("fGroup").value=p?p.group:(curTab!=="*"&&curTab!=="Senza gruppo"?curTab:"");["fName","fMin","fWeek","fGroup"].forEach(function(i){$(i).style.borderColor=""});
-  $("fPlan").value=p&&p.planned?isoOf(p.planned).w:"";
+  $("fPlan").value=p&&p.pday?p.pday:"";
   $("delBtn").style.display=p?"":"none";
   $("sheet").style.display="block";$("fName").focus();
   $("sheet").scrollIntoView({behavior:"smooth",block:"center"});
 }
+var planFor=null;
+function openPlan(p){
+  planFor=p;$("planQ").textContent="Quando vedrai "+p.name+"?";
+  $("planDate").value=p.pday||"";$("planDate").min=todayStr();$("planErr").textContent="";
+  $("planBox").style.display="block";$("planBox").scrollIntoView({behavior:"smooth",block:"center"});
+}
+$("planNo").onclick=function(){$("planBox").style.display="none";planFor=null};
+$("planOk").onclick=function(){
+  var v=$("planDate").value,w=absOfDate(v);
+  if(!planFor)return;
+  if(!w){$("planErr").textContent="Scegli una data.";return}
+  if(w<nowAbs()){$("planErr").textContent="La data è già passata: scegline una da questa settimana in poi.";return}
+  save(cp(planFor,{planned:w,pday:v}));$("planBox").style.display="none";planFor=null;
+};
 function closeSheet(){$("sheet").style.display="none";editing=null}
 
 function save(p){
@@ -205,12 +222,12 @@ function save(p){
 $("addBtn").onclick=function(){openSheet(null)};
 $("cancelBtn").onclick=closeSheet;
 $("saveBtn").onclick=function(){
-  var name=$("fName").value.trim(),min=parseInt($("fMin").value,10),w=parseInt($("fWeek").value,10),pl=parseInt($("fPlan").value,10);
+  var name=$("fName").value.trim(),min=parseInt($("fMin").value,10),w=parseInt($("fWeek").value,10),pl=$("fPlan").value;
   var g=$("fGroup").value.trim();var okAll=true;function chk(id,c){$(id).style.borderColor=c?"":"var(--bad)";if(!c)okAll=false}chk("fName",!!name);chk("fMin",min>=1);chk("fWeek",w>=1&&w<=53);chk("fGroup",!!g);if(!okAll)return;
-  var planned=(pl>=1&&pl<=53)?absFromPlanInput(pl):0;
+  var planned=pl?absOfDate(pl):0;if(planned&&planned<nowAbs())planned=0;var pday=planned?pl:"";
   
   var ex=people.filter(function(x){return x.id===editing})[0];var ackOld=ex?ex.ack||0:0;
-  save({id:editing||("p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),name:name,min:min,last:absFromWeekInput(w),group:g,planned:planned,ack:ackOld});
+  save({id:editing||("p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),name:name,min:min,last:absFromWeekInput(w),group:g,planned:planned,pday:pday,ack:ackOld});
   closeSheet();
 };
 $("delBtn").onclick=function(){
