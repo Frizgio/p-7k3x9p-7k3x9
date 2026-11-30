@@ -107,7 +107,8 @@ function itDate(str){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str||"");return m?m[
 function todayStr(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function gname(p){return p.group||"Senza gruppo"}
 function cp(p,o){var r={id:p.id,name:p.name,min:p.min,last:p.last,group:p.group||"",planned:p.planned||0,pday:p.pday||"",ack:p.ack||0};for(var k in o)r[k]=o[k];return r}
-function status(p,n){if(p.planned&&p.planned>=n)return"plan";return(n-p.last)>p.min?"late":"ok"}
+function due(p,n){if(!p.planned)return false;return p.pday?todayStr()>p.pday:p.planned<n}
+function status(p,n){if(p.planned&&!due(p,n))return"plan";return(n-p.last)>p.min?"late":"ok"}
 
 function renderAlerts(n){
   var box=$("alerts");box.textContent="";
@@ -125,7 +126,7 @@ function renderAlerts(n){
 }
 function renderConfirm(n){
   var box=$("confirm");box.textContent="";
-  people.filter(function(p){return p.planned&&p.planned<n}).forEach(function(p){
+  people.filter(function(p){return due(p,n)}).forEach(function(p){
     var d=document.createElement("div");d.className="ask";
     var q=document.createElement("div");q.className="q";q.textContent=(p.pday?"Il "+itDate(p.pday):"Settimana "+isoOf(p.planned).w)+": ti sei visto con "+p.name+"?";
     var b=document.createElement("div");b.className="btns";
